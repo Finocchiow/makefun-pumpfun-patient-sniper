@@ -24,6 +24,37 @@ dump:
 - price already up 3-60% from the create price, and net SOL over the last
   12 slots still positive (at least 0.02 SOL) with at least 1 recent buyer.
 
+## Entry buckets (locked, peer review 11 Dec)
+
+The entry filter admits a coin only when every bucket below holds at the
+decision slot (age 0–12 slots after create). These are the exact definitions
+used at entry (`strategy.ts` `DEFAULT_PARAMS`); they are locked and must not
+be tuned without a new peer review.
+
+| bucket | definition | value |
+| --- | --- | --- |
+| age | slots since create at decision | 0–12 |
+| creator buy | creator's own buy in the create slot, at most | 1 SOL |
+| creator sold | creator has sold before entry | skip (any sale) |
+| distinct buyers | distinct non-creator buyers seen | exactly 3 |
+| trades seen | trades seen before entry, at least | 2 |
+| sell ratio | SOL sold by others / SOL bought, at most | 20% |
+| biggest sell | largest single non-creator sell, at most | 10% of real reserve |
+| real reserve | real SOL reserve at decision | 0.3–45 SOL |
+| run-up | price now over create price | +3% to +60% |
+| run-up bucket A (lower) | price now over create price | +3% to +15% |
+| run-up bucket B (upper) | price now over create price | +15% to +60% |
+| recent flow | net SOL over the last 12 slots, at least | 0.02 SOL, ≥1 recent buyer |
+
+Run-up buckets A/B are the split JejakKelam asked the stress runs to report
+per bucket (3–15% vs 15–60%): the aggregate stress-20 run is all negative
+(-0.02 to -0.14 SOL, median ≈ -0.10) with guardrails met, so no bucket is
+claimed to carry an edge; the split is locked here so the final grade can
+show whether any edge comes from the lower bucket only. Creator-sell exit
+is locked separately: exit when the creator sells at least 0.05 SOL in a
+single trade (`devSellMinLamports` 50,000,000); dust sells do not trigger
+an exit.
+
 ## Sizing and exits
 
 - First buy 0.02 SOL; at most one add of 0.02 SOL, only when the price is at
