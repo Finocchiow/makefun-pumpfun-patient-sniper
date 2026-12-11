@@ -80,8 +80,9 @@ export interface Params {
   maxHold: number;
   /** Exit when the creator sells while held. */
   exitOnDevSell: boolean;
-  /** Exit when no trade has hit the coin for this many slots. */
-  staleSlots: number;
+  /** A creator sell counts toward the exit only when one trade sells at
+   *  least this many lamports: dust sells must not trigger an exit. */
+  devSellMinLamports: number;
   /** Add-on needs the price at least this far (bps) above the previous buy's
    *  decision price. */
   addStepBps: number;
@@ -138,7 +139,7 @@ export const DEFAULT_PARAMS: Params = {
   slBps: 1000,
   maxHold: 15,
   exitOnDevSell: true,
-  staleSlots: 300,
+  devSellMinLamports: 50_000_000,
   addStepBps: 500,
   addDelay: 3,
   addMinFlowLamports: 0,
@@ -172,6 +173,8 @@ interface Coin {
   soldByOthers: bigint;
   bigSellBps: bigint;
   devSold: boolean;
+  /** A creator sell of at least devSellMinLamports in one trade. */
+  devSellBig: boolean;
   lastTradeSlot: number;
   /** Trades of the last flowWindow slots (older ones dropped as new ones come). */
   recent: Tick[];
@@ -280,6 +283,7 @@ export function createStrategy(params: Params = DEFAULT_PARAMS): Strategy {
           soldByOthers: 0n,
           bigSellBps: 0n,
           devSold: false,
+          devSellBig: false,
           lastTradeSlot: e.slot,
           recent: [],
           buysSent: 0,
@@ -306,6 +310,7 @@ export function createStrategy(params: Params = DEFAULT_PARAMS): Strategy {
           else if (!isDev) c.buyers.add(e.user);
         } else if (isDev) {
           c.devSold = true;
+          if (sol >= BigInt(P.devSellMinLamports)) c.devSellBig = true;
         } else {
           c.soldByOthers += sol;
           const rqBefore = BigInt(e.real_quote_reserves) + sol;
@@ -423,8 +428,8 @@ export function createStrategy(params: Params = DEFAULT_PARAMS): Strategy {
         }
         if (!partial && state.slot - h.openedSlot >= P.maxHold) exit = true;
         if (!partial && c !== undefined) {
-          if (P.exitOnDevSell && c.devSold && !h.devSoldAtOpen) exit = true;
-          if (state.slot - c.lastTradeSlot >= P.staleSlots) exit = true;
+          // Exit on a meaningful creator sell only: dust sells do not count.
+          if (P.exitOnDevSell && c.devSellBig && !h.devSoldAtOpen) exit = true;
         }
         if (!exit || partial) continue;
         orders.push(...sellOrders(mint, pos.token_amount, k, cap - orders.length));
